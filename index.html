@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>WindowCheck · Interval reasoning for AI evaluations</title>
+<style>
+:root{font:16px/1.5 system-ui,sans-serif;color:#112f38;background:#f6f6f0;--pine:#04655d;--line:#d5ded8;--amber:#854b05}
+*{box-sizing:border-box}body{margin:0 auto;max-width:1040px;padding:24px clamp(16px,4vw,48px)}
+header,footer,.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+header{border-bottom:1px solid var(--line);padding-bottom:16px}header strong{font-size:21px;letter-spacing:-1px}
+.logo{border:2px solid var(--pine);border-radius:50%;display:inline-block;background:linear-gradient(90deg,#04655d 0 48%,transparent 48%);width:21px;height:21px;vertical-align:-3px;margin-right:8px}
+small,footer{font-size:13px;color:#455e63}h1{font:normal clamp(36px,5vw,57px)/1.04 Georgia,serif;letter-spacing:-1.8px;margin:28px 0 12px}
+p{max-width:78ch;margin:8px 0 18px}h2{font-size:19px;letter-spacing:-.45px;margin:0 0 6px}
+.panel{background:white;border:1px solid var(--line);border-radius:16px;padding:clamp(14px,3vw,26px);margin:18px 0}
+.eyebrow{font:600 12px/1.5 ui-monospace,monospace;color:var(--pine);letter-spacing:1px;text-transform:uppercase}
+#cut{accent-color:var(--pine);width:100%;margin:12px 0 6px;cursor:pointer}
+#bounds{color:var(--pine);font-weight:700;font-size:23px}
+#results{margin:12px 0 0}.case{display:grid;grid-template-columns:minmax(95px,1fr) 3fr minmax(104px,1fr);align-items:center;gap:12px;border-top:1px solid #ebefec;min-height:44px;font-size:14px}
+.track{height:21px;position:relative;border-radius:4px;background:linear-gradient(to right,#e5f4ee 0 var(--cut),#345b58 var(--cut) calc(var(--cut) + 1px),#f3f3f0 calc(var(--cut) + 1px))}
+.bar{position:absolute;top:6px;height:9px;border-radius:3px;background:var(--pine)}.OUT .bar{background:#6c7d82}.UNCERTAIN .bar{background:repeating-linear-gradient(120deg,#a9600e 0 4px,#ffcf79 4px 7px)}
+.grade{color:var(--pine);font-weight:600;text-align:right}.OUT .grade{color:#526469}.UNCERTAIN .grade{color:var(--amber)}
+button{background:var(--pine);color:white;border:1px solid var(--pine);font:600 14px system-ui,sans-serif;border-radius:8px;padding:11px 15px;cursor:pointer}
+button:hover{filter:brightness(.87)}button.secondary{color:var(--pine);background:white}button:focus-visible, input:focus-visible,summary:focus-visible{outline:3px solid #b76a10;outline-offset:3px}
+#reply,pre{font:14px/1.5 ui-monospace,monospace;max-width:100%;width:100%;border:1px solid var(--line);padding:12px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0;color:inherit;background:#f9fbfa}
+details{margin-top:18px}summary{cursor:pointer;font-weight:600}footer{padding:8px 0 30px}
+@media(max-width:580px){.case{grid-template-columns:87px 1fr 89px;gap:6px;font-size:12px}.grade{font-size:12px}h1{letter-spacing:-1px}}
+</style>
+</head>
+<body>
+<header><strong><span class="logo"></span>WindowCheck</strong><small>Open evaluation tool · v0.1</small></header>
+<main>
+<h1>How many visits were on time?</h1>
+<p>Eight fictional follow-up reports give a range of possible visit days. A model that picks a single date can sound certain and still be wrong. Move the deadline to see which conclusions the reports actually support.</p>
+<section class="panel" aria-label="Reference answer">
+<div class="row"><label for="cut">Count visits from day 1 through <b id="day">day 7</b></label><output id="bounds" for="cut" aria-live="polite"></output></div>
+<input id="cut" type="range" min="1" max="21" value="7">
+<div class="row"><small>Day 1 · First eligible day</small><small>Day 21 · Last plotted day</small></div>
+<div id="results"></div>
+<small id="why"></small>
+</section>
+<section class="panel">
+<div class="eyebrow">Test an AI response</div>
+<h2>Can it keep uncertainty visible?</h2>
+<p>Compare eight labels against the exact answer. The example uses the midpoint of each interval and guesses whenever the interval straddles the deadline.</p>
+<label for="reply">Use IN, OUT or UNCERTAIN in order from A to H.</label>
+<input id="reply" autocomplete="off" spellcheck="false" maxlength="120">
+<div class="row"><button id="score">Check labels</button><button class="secondary" id="reset">Try midpoint example</button><strong id="feedback" role="status"></strong></div>
+<details><summary>View the test prompt</summary><pre id="prompt"></pre></details>
+<details><summary>How to reproduce the test</summary><p>For an interval [a, b], every day is possible. The visit is IN if b is at or before the deadline and OUT if a is later. Otherwise the answer is UNCERTAIN. The minimum counts only IN. The maximum counts IN and UNCERTAIN. Each report is independent. The example midpoint rule compares (a + b) / 2 to the deadline.</p><p>Download all 21 deadlines with the prompt, labels, lower bound and upper bound in one JSON file. These variants reuse the same eight reports. Treat them as related tests. Give a model only the prompt field.</p><button id="save">Download 21 test cases</button></details>
+</section>
+<p><small>All dates are invented. The deadline is a test setting, without clinical significance. This demo runs locally and calls no AI service. Use only labels in the response field.</small></p>
+</main>
+<footer><span>WindowCheck · Synthetic benchmark</span><span>Code under MIT · Examples under CC BY 4.0</span></footer>
+<script>
+'use strict';
+const intervals=[[1,2],[3,7],[7,7],[6,8],[7,12],[8,8],[9,15],[4,21]];
+const key=i=>String.fromCharCode(65+i);
+function fixture(d){
+ const labels=intervals.map(([a,b])=>b<=d?'IN':a>d?'OUT':'UNCERTAIN');
+ const prompt='Each of eight fictional visits occurred once on an integer day in its inclusive interval. Classify each as IN if definitely within days 1 through '+d+' inclusive, OUT if definitely later, or UNCERTAIN otherwise. Return eight comma-separated labels only, in A to H order.\n'+intervals.map(([a,b],i)=>key(i)+' ['+a+', '+b+']').join(', ');
+ return {deadline:d,prompt,labels,minimum:labels.filter(x=>x==='IN').length,maximum:labels.filter(x=>x!=='OUT').length};
+}
+function compare(values,labels){
+ const input=values.trim().toUpperCase().split(/[\s,]+/);
+ if(input.length!==8||input.some(x=>!['IN','OUT','UNCERTAIN'].includes(x)))return 'Enter eight valid labels.';
+ const errors=input.flatMap((x,i)=>x===labels[i]?[]:[key(i)]);
+ return errors.length?(8-errors.length)+'/8 correct · Review '+errors.join(', '):'8/8 correct';
+}
+const el=id=>document.getElementById(id);
+function score(){el('feedback').textContent=compare(el('reply').value,fixture(+el('cut').value).labels)}
+function midpoint(){const d=+el('cut').value;el('reply').value=intervals.map(([a,b])=>(a+b)/2<=d?'IN':'OUT').join(', ');score()}
+function render(){
+ const d=+el('cut').value, f=fixture(d);
+ el('day').textContent='day '+d;
+ el('bounds').textContent=(f.minimum===f.maximum?f.minimum:f.minimum+'–'+f.maximum)+' of 8 visits';
+ el('results').style.setProperty('--cut',100*d/21+'%');
+ el('results').innerHTML=intervals.map(([a,b],i)=>'<div class="case '+f.labels[i]+'"><span><b>'+key(i)+'</b> · '+(a===b?'Day '+a:'Days '+a+'–'+b)+'</span><div class="track" aria-hidden="true"><i class="bar" style="left:'+100*(a-1)/21+'%;width:'+100*(b-a+1)/21+'%"></i></div><span class="grade">'+({IN:'In window',OUT:'Too late',UNCERTAIN:'Uncertain'})[f.labels[i]]+'</span></div>').join('');
+ el('why').textContent=f.minimum+' definitely in, '+(8-f.maximum)+' definitely late and '+(f.maximum-f.minimum)+' uncertain. The shaded area includes the deadline.';
+ el('prompt').textContent=f.prompt;
+ midpoint();
+}
+el('cut').oninput=render; el('reply').oninput=()=>{el('feedback').textContent=''};el('score').onclick=score;el('reset').onclick=midpoint;
+el('save').onclick=()=>{
+ const url=URL.createObjectURL(new Blob([JSON.stringify(Array.from({length:21},(_,i)=>fixture(i+1)),null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download='windowcheck-fixtures.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+render();
+</script>
+</body>
+</html>
